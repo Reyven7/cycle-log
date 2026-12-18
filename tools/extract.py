@@ -40,6 +40,9 @@ rows = {}
 for rn, body in re.findall(r'<row [^>]*r="(\d+)"[^>]*>(.*?)</row>', xml, re.S):
     cells = {}
     for ref, attr, inner in re.findall(r'<c r="([A-Z]+)\d+"([^>]*?)(?:/>|>(.*?)</c>)', body, re.S):
+        f = re.search(r'<f[^>]*>(.*?)</f>', inner or '')
+        if ref == 'AH' and f:
+            cells['AH_f'] = f.group(1)
         v = re.search(r'<v>(.*?)</v>', inner or '')
         if not v:
             continue
@@ -81,7 +84,7 @@ while start in rows or start + 2 in rows:
             for w, rp, s, p in SET_COLS:
                 if num(c.get(rp)) and num(c.get(s)):
                     sets.append({'w': num(c.get(w)), 'r': int(c[rp]), 's': int(c[s]), 'p': num(c.get(p))})
-            exs.append({'name': uk(name.strip()), 'grp': uk(c.get('C', '')), 'load': uk(c.get('B', '')),
+            exs.append({'row': r, 'name': uk(name.strip()), 'grp': uk(c.get('C', '')), 'load': uk(c.get('B', '')),
                         'k': num(c.get('E')) or 1, 'm': num(c.get('F')) or 1,
                         'pm': num(c.get('AH')), 'sets': sets, 'note': uk(c.get('AL', ''))})
         if exs:
@@ -91,4 +94,23 @@ while start in rows or start + 2 in rows:
     plan.append({'days': days})
     start += 56
 
-json.dump(plan, sys.stdout, ensure_ascii=False, separators=(',', ':'))
+# 1RM model: in the first microcycle the main lifts have a typed-in 1RM and every other
+# exercise's 1RM is a formula of one of them (=AH4*0.8); later microcycles scale it up.
+# Store each exercise as base lift + ratio to that lift's first-microcycle 1RM, so the
+# app can rebuild every 1RM and planned weight from three numbers.
+first = [e for d in plan[0]['days'] for e in d['ex']]
+by_row = {e['row']: e for e in first}
+def base_of(e):
+    ref = re.fullmatch(r'AH(\d+)(?:\*[\d.]+)?', rows[e['row']].get('AH_f', ''))
+    return base_of(by_row[int(ref.group(1))]) if ref and int(ref.group(1)) in by_row else e
+base_name = {e['name']: base_of(e)['name'] for e in first}
+bases = {base_of(e)['name']: base_of(e)['pm'] for e in first if base_of(e)['pm']}
+for mc in plan:
+    for d in mc['days']:
+        for e in d['ex']:
+            e.pop('row')
+            b = base_name.get(e['name'])
+            if b in bases and e['pm']:
+                e['base'], e['rel'] = b, round(e['pm'] / bases[b], 6)
+
+json.dump({'bases': bases, 'cycles': plan}, sys.stdout, ensure_ascii=False, separators=(',', ':'))

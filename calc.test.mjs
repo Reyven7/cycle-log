@@ -1,6 +1,6 @@
 // Run: node calc.test.mjs — expected values are the ones Excel computed in cycle14.xlsm.
 import assert from 'node:assert/strict';
-import { exStats, sumStats } from './calc.js';
+import { exStats, sumStats, plannedWeight } from './calc.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
@@ -22,5 +22,11 @@ const day = sumStats([
 ]);
 near(day.ton, 5072.5); near(day.kpsh, 174); near(day.oi, 0.43111145320197047); near(day.ifb, 2951.23);
 near(Math.round(day.k * 1000) / 1000, 0.89);
+
+// Planned weights in row 4 (1RM 100) and row 7 (dumbbells, 1RM 21)
+assert.deepEqual([0.5, 0.62, 0.67].map(p => plannedWeight(100, { p })), [50, 62.5, 67.5]);
+assert.equal(plannedWeight(21, { p: 0.55 }, 2), 12);
+// New 1RM rescales the plan
+assert.equal(plannedWeight(140, { p: 0.67 }), 95);
 
 console.log('ok');

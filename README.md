@@ -7,6 +7,8 @@ Mobile web app for logging weights and reps against the training plan from `cycl
 - `calc.js` — tonnage, КПШ, average weight, ОІ, Funtikov/Bondarenko intensity and session time, ported from the sheet formulas
 - `node calc.test.mjs` — checks the formulas against the values Excel computed
 
-Plan dates are shifted to the cycle start date chosen in the app ("Початок циклу"), keeping their spacing.
+Settings on the home screen: cycle start date (plan dates shift, keeping their spacing) and 1RMs of the
+base lifts (squat, bench, deadlift). Every exercise's 1RM is base 1RM × the ratio from the sheet
+(`base`/`rel` in `plan.json`, includes the per-microcycle growth), and planned weights are %1RM rounded like the sheet.
 
-Logged sets are stored in the browser's localStorage on the device; use "Зберегти копію" to back them up.
+Logged sets and settings are stored in the browser's localStorage on the device; "Зберегти копію" exports them as one JSON file.

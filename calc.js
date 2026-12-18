@@ -65,3 +65,11 @@ export function sumStats(list) {
   t.k = t.kpsh ? t.k / t.kpsh : 0;
   return t;
 }
+
+// Planned weight from %1RM, rounded like the sheet: 1 kg for a pair of dumbbells (m 2),
+// 2.5 kg for a barbell (m 1), 0.1 kg otherwise. Without a % the typed weight stands.
+export function plannedWeight(pm, set, m = 1) {
+  if (!set.p || !pm) return set.w;
+  const step = m === 2 ? 1 : m === 1 ? 2.5 : 0.1;
+  return Math.round(Math.round(pm * set.p / step) * step * 10) / 10;
+}
