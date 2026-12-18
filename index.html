@@ -65,6 +65,16 @@
   }
   input::placeholder { color: #5d6672; }
   input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .dots td { padding: 0 4px 10px; }
+  .dotrow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dot {
+    width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 14px; color: var(--muted);
+    background: transparent; border: 2px solid var(--line);
+  }
+  .dot.on { background: var(--done); border-color: var(--done); color: #06281a; font-weight: 700; }
+  .prog { float: right; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .ex.complete { border-color: var(--done); }
+  .ex.complete .prog { color: var(--done); }
   .row-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
   .small { font-size: 13px; padding: 6px 10px; }
   .exsum { font-size: 12px; color: var(--muted); }
@@ -177,7 +187,7 @@ function renderDay(mi, di) {
       const logged = log.sets[`${mi}.${di}.${ei}`] || [];
       const n = Math.max(ex.sets.length, logged.length);
       return `<article class="ex">
-        <h3>${esc(ex.name)}</h3>
+        <h3>${esc(ex.name)} <span class="prog" id="prog-${ei}"></span></h3>
         <div class="chips"><span>${esc(ex.grp)}</span><span>${esc(ex.load)}</span>${pmOf(ex) ? `<span>ПМ ${nf(pmOf(ex))}</span>` : ''}${ex.m === 2 ? '<span>×2 гантелі</span>' : ''}</div>
         ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
         <table><thead><tr><th>План</th><th>Вага</th><th>Пов</th><th>Підх</th></tr></thead><tbody>
@@ -187,7 +197,8 @@ function renderDay(mi, di) {
             value="${a[f] ?? ''}" placeholder="${p ? nf(f === 'w' ? planW(ex, p) : p[f], 2) : ''}"
             aria-label="${{ w: 'Вага', r: 'Повтори', s: 'Підходи' }[f]}, підхід ${si + 1}">`;
           return `<tr><td class="plan">${p ? `${nf(planW(ex, p), 2)}×${p.r}×${p.s}${p.p ? ` · ${pct(p.p)}` : ''}` : 'додатковий'}</td>
-            <td>${field('w', 'decimal')}</td><td>${field('r', 'numeric')}</td><td>${field('s', 'numeric')}</td></tr>`;
+            <td>${field('w', 'decimal')}</td><td>${field('r', 'numeric')}</td><td>${field('s', 'numeric')}</td></tr>
+            <tr class="dots"><td colspan="4" id="dots-${ei}-${si}">${dotsHtml(mi, di, ei, si)}</td></tr>`;
         }).join('')}
         </tbody></table>
         <div class="row-actions"><span class="exsum" id="sum-${ei}"></span>
@@ -198,7 +209,21 @@ function renderDay(mi, di) {
   day.ex.forEach((_, ei) => updateExSum(mi, di, ei));
 }
 
+// Done sets: one tappable circle per set; tapping circle N marks N sets done, tapping the last done one undoes it.
+const doneCount = (mi, di, ei, si) => log.sets[`${mi}.${di}.${ei}`]?.[si]?.d || 0;
+function dotsHtml(mi, di, ei, si) {
+  const total = actualSets(mi, di, ei)[si].s || 1, done = Math.min(doneCount(mi, di, ei, si), total);
+  return `<div class="dotrow">${Array.from({ length: total }, (_, i) => `<button class="dot${i < done ? ' on' : ''}" data-dot="${mi}.${di}.${ei}.${si}.${i + 1}"
+    aria-pressed="${i < done}" aria-label="Підхід ${i + 1} з ${total}">${i + 1}</button>`).join('')}</div>`;
+}
+
 function updateExSum(mi, di, ei) {
+  const sets = actualSets(mi, di, ei);
+  const total = sets.reduce((n, x) => n + (x.s || 1), 0);
+  const done = sets.reduce((n, x, si) => n + Math.min(doneCount(mi, di, ei, si), x.s || 1), 0);
+  const prog = document.getElementById(`prog-${ei}`);
+  prog.textContent = `${done}/${total}`;
+  prog.closest('.ex').classList.toggle('complete', done === total);
   const s = exStatsAt(mi, di, ei);
   document.getElementById(`sum-${ei}`).textContent =
     `${nf(s.ton, 0)} кг · КПШ ${s.kpsh} · сер. ${nf(s.avg)} · ОІ ${pct(s.oi)}`;
@@ -219,6 +244,7 @@ app.addEventListener('input', e => {
   sets[si] = { ...sets[si], [f]: parse(e.target.value) };
   if (sets[si][f] == null) delete sets[si][f];
   save();
+  if (f === 's') document.getElementById(`dots-${ei}-${si}`).innerHTML = dotsHtml(+mi, +di, +ei, +si);
   updateExSum(+mi, +di, +ei);
   document.getElementById('daystats').innerHTML = statsBar(dayStats(+mi, +di), true);
 });
@@ -227,6 +253,16 @@ app.addEventListener('click', e => {
   const go = e.target.closest('[data-go]')?.dataset.go;
   if (go) { location.hash = `#/${go.replace('.', '/')}`; return; }
   const [, mi, di] = location.hash.match(/^#\/(\d+)\/(\d+)$/) || [];
+  const dot = e.target.closest('[data-dot]')?.dataset.dot;
+  if (dot) {
+    const [, , ei, si, n] = dot.split('.').map(Number);
+    const sets = log.sets[`${mi}.${di}.${ei}`] ||= [];
+    sets[si] = { ...sets[si], d: doneCount(mi, di, ei, si) === n ? n - 1 : n };
+    save();
+    document.getElementById(`dots-${ei}-${si}`).innerHTML = dotsHtml(+mi, +di, ei, si);
+    updateExSum(+mi, +di, ei);
+    return;
+  }
   const add = e.target.closest('[data-add]')?.dataset.add;
   if (add != null) {
     const key = `${mi}.${di}.${add}`, sets = log.sets[key] ||= [];
