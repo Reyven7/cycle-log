@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Цикл">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Цикл</title>
+<style>
+  :root {
+    --bg: #111418; --card: #1b1f25; --line: #2a3038; --text: #e9edf2; --muted: #8b95a3;
+    --accent: #4fb3ff; --done: #3ecf8e; --warn: #ffb547;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    position: sticky; top: 0; z-index: 2; background: var(--bg);
+    display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 18px; margin: 0; flex: 1; }
+  main { padding: 12px 16px 48px; max-width: 640px; margin: 0 auto; }
+  button, .btn {
+    font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; cursor: pointer; text-decoration: none; display: inline-block;
+  }
+  button:active { opacity: .7; }
+  .back { background: none; border: none; color: var(--accent); padding: 6px 4px; font-size: 17px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 0 8px; }
+  .day {
+    display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    padding: 12px 14px; margin-bottom: 8px;
+  }
+  .day .date { font-weight: 600; min-width: 64px; }
+  .day .names { flex: 1; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .day.is-done .date::after { content: " ✓"; color: var(--done); }
+  .day.is-current { border-color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; }
+  .stats div { text-align: center; }
+  .stats b { display: block; font-size: 15px; }
+  .stats span { font-size: 11px; color: var(--muted); }
+  .ex { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; }
+  .ex h3 { margin: 0; font-size: 17px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; font-size: 12px; color: var(--muted); }
+  .chips span { border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .note { font-size: 13px; color: var(--warn); margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th { font-size: 11px; color: var(--muted); font-weight: 400; text-align: left; padding: 2px 4px; }
+  td { padding: 3px 4px; }
+  td.plan { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  input {
+    width: 100%; font: inherit; font-size: 17px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; text-align: center;
+  }
+  input::placeholder { color: #5d6672; }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .row-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
+  .small { font-size: 13px; padding: 6px 10px; }
+  .exsum { font-size: 12px; color: var(--muted); }
+  .done-btn { width: 100%; margin-top: 16px; padding: 14px; font-weight: 600; }
+  .done-btn.on { background: var(--done); color: #06281a; border-color: var(--done); }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+  #start { width: auto; font-size: 15px; padding: 4px 6px; margin-left: 6px; }
+  .hint { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header><button class="back" id="back" hidden aria-label="Назад">‹ Назад</button><h1 id="title">Цикл</h1></header>
+<main id="app" aria-live="polite"></main>
+<script type="module">
+import { exStats, sumStats, WARMUP_MIN } from './calc.js';
+
+const app = document.getElementById('app');
+const plan = await (await fetch('plan.json', { cache: 'no-cache' })).json();
+const LOG_KEY = 'cycle-log-v1';
+let log = JSON.parse(localStorage.getItem(LOG_KEY) || '{"sets":{},"done":{}}');
+const save = () => localStorage.setItem(LOG_KEY, JSON.stringify(log));
+
+const nf = (x, d = 1) => (Math.round(x * 10 ** d) / 10 ** d).toLocaleString('uk-UA');
+const pct = x => Math.round(x * 100) + '%';
+const parse = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+// Plan dates keep their spacing but are shifted so that the first session falls on the chosen start date.
+const noon = iso => Date.parse(iso + 'T12:00');
+const isoOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+if (!localStorage.getItem('start')) { // default: Monday of the current week
+  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  localStorage.setItem('start', isoOf(d));
+}
+const realIso = iso => iso && isoOf(noon(iso) - noon(plan[0].days[0].date) + noon(localStorage.getItem('start')));
+const fmtDate = iso => iso ? new Date(noon(realIso(iso))).toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '—';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mins = m => { const t = Math.floor(m); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+// Logged values override the plan per field; extra sets (beyond the plan) exist only in the log.
+function actualSets(mi, di, ei) {
+  const ex = plan[mi].days[di].ex[ei], logged = log.sets[`${mi}.${di}.${ei}`] || [];
+  const n = Math.max(ex.sets.length, logged.length);
+  return Array.from({ length: n }, (_, i) => {
+    const p = ex.sets[i] || {}, a = logged[i] || {};
+    return { w: a.w ?? p.w ?? null, r: a.r ?? p.r ?? null, s: a.s ?? p.s ?? null };
+  });
+}
+const exStatsAt = (mi, di, ei) => { const ex = plan[mi].days[di].ex[ei]; return exStats({ ...ex, sets: actualSets(mi, di, ei) }); };
+const dayStats = (mi, di) => sumStats(plan[mi].days[di].ex.map((_, ei) => exStatsAt(mi, di, ei)));
+
+function statsBar(t, withTime) {
+  return `<div class="stats">
+    <div><b>${nf(t.ton, 0)}</b><span>Тоннаж, кг</span></div>
+    <div><b>${t.kpsh}</b><span>КПШ</span></div>
+    <div><b>${pct(t.oi)}</b><span>ОІ</span></div>
+    <div><b>${nf(t.ifb, 0)}</b><span>Інт.Ф+Б</span></div>
+    <div><b>${withTime ? mins(t.min + (t.kpsh ? WARMUP_MIN : 0)) : nf(t.avg)}</b><span>${withTime ? 'Час' : 'Сер. вага'}</span></div>
+  </div>`;
+}
+
+function renderHome() {
+  document.getElementById('title').textContent = 'Цикл';
+  document.getElementById('back').hidden = true;
+  const today = isoOf(Date.now());
+  const next = plan.flatMap((mc, mi) => mc.days.map((d, di) => [`${mi}.${di}`, realIso(d.date)])).find(([, iso]) => iso >= today)?.[0];
+  app.innerHTML = plan.map((mc, mi) => {
+    const t = sumStats(mc.days.map((_, di) => dayStats(mi, di)));
+    return `<section><h2>Мікроцикл ${mi + 1} · ${nf(t.ton / 1000)} т · ОІ ${pct(t.oi)}</h2>
+      ${mc.days.map((d, di) => `<button class="day${log.done[`${mi}.${di}`] ? ' is-done' : ''}${next === `${mi}.${di}` ? ' is-current' : ''}"
+        data-go="${mi}.${di}"><span class="date">${fmtDate(d.date)}</span>
+        <span class="names">${d.ex.map(e => esc(e.name)).join(', ')}</span></button>`).join('')}
+    </section>`;
+  }).join('') + `
+    <div class="tools">
+      <label class="btn">Початок циклу <input id="start" type="date" value="${localStorage.getItem('start')}"></label>
+      <button id="export">Зберегти копію</button>
+      <label class="btn">Відновити з копії<input id="import" type="file" accept="application/json" hidden></label>
+    </div>
+    <p class="hint">Дані зберігаються лише на цьому телефоні. Час від часу зберігай копію (файл JSON).</p>`;
+  if (next) app.querySelector(`[data-go="${next}"]`)?.scrollIntoView({ block: 'center' });
+}
+
+function renderDay(mi, di) {
+  const day = plan[mi]?.days[di];
+  if (!day) return renderHome();
+  document.getElementById('title').textContent = `МЦ ${mi + 1} · ${fmtDate(day.date)}`;
+  document.getElementById('back').hidden = false;
+  const done = log.done[`${mi}.${di}`];
+  app.innerHTML = `<div id="daystats">${statsBar(dayStats(mi, di), true)}</div>
+    ${day.ex.map((ex, ei) => {
+      const logged = log.sets[`${mi}.${di}.${ei}`] || [];
+      const n = Math.max(ex.sets.length, logged.length);
+      return `<article class="ex">
+        <h3>${esc(ex.name)}</h3>
+        <div class="chips"><span>${esc(ex.grp)}</span><span>${esc(ex.load)}</span>${ex.pm ? `<span>ПМ ${nf(ex.pm)}</span>` : ''}${ex.m === 2 ? '<span>×2 гантелі</span>' : ''}</div>
+        ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
+        <table><thead><tr><th>План</th><th>Вага</th><th>Пов</th><th>Підх</th></tr></thead><tbody>
+        ${Array.from({ length: n }, (_, si) => {
+          const p = ex.sets[si], a = logged[si] || {};
+          const field = (f, mode) => `<input inputmode="${mode}" data-k="${mi}.${di}.${ei}.${si}.${f}"
+            value="${a[f] ?? ''}" placeholder="${p?.[f] != null ? nf(p[f], 2) : ''}"
+            aria-label="${{ w: 'Вага', r: 'Повтори', s: 'Підходи' }[f]}, підхід ${si + 1}">`;
+          return `<tr><td class="plan">${p ? `${nf(p.w, 2)}×${p.r}×${p.s}${p.p ? ` · ${pct(p.p)}` : ''}` : 'додатковий'}</td>
+            <td>${field('w', 'decimal')}</td><td>${field('r', 'numeric')}</td><td>${field('s', 'numeric')}</td></tr>`;
+        }).join('')}
+        </tbody></table>
+        <div class="row-actions"><span class="exsum" id="sum-${ei}"></span>
+          <button class="small" data-add="${ei}">+ підхід</button></div>
+      </article>`;
+    }).join('')}
+    <button class="done-btn${done ? ' on' : ''}" id="done">${done ? '✓ Тренування виконано' : 'Позначити виконаним'}</button>`;
+  day.ex.forEach((_, ei) => updateExSum(mi, di, ei));
+}
+
+function updateExSum(mi, di, ei) {
+  const s = exStatsAt(mi, di, ei);
+  document.getElementById(`sum-${ei}`).textContent =
+    `${nf(s.ton, 0)} кг · КПШ ${s.kpsh} · сер. ${nf(s.avg)} · ОІ ${pct(s.oi)}`;
+}
+
+function route() {
+  const m = location.hash.match(/^#\/(\d+)\/(\d+)$/);
+  m ? renderDay(+m[1], +m[2]) : renderHome();
+  if (m) window.scrollTo(0, 0);
+}
+
+app.addEventListener('input', e => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  const [mi, di, ei, si, f] = k.split('.');
+  const key = `${mi}.${di}.${ei}`;
+  const sets = log.sets[key] ||= [];
+  sets[si] = { ...sets[si], [f]: parse(e.target.value) };
+  if (sets[si][f] == null) delete sets[si][f];
+  save();
+  updateExSum(+mi, +di, +ei);
+  document.getElementById('daystats').innerHTML = statsBar(dayStats(+mi, +di), true);
+});
+
+app.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]')?.dataset.go;
+  if (go) { location.hash = `#/${go.replace('.', '/')}`; return; }
+  const [, mi, di] = location.hash.match(/^#\/(\d+)\/(\d+)$/) || [];
+  const add = e.target.closest('[data-add]')?.dataset.add;
+  if (add != null) {
+    const key = `${mi}.${di}.${add}`, sets = log.sets[key] ||= [];
+    const n = Math.max(plan[mi].days[di].ex[add].sets.length, sets.length);
+    sets[n] = {};
+    save(); renderDay(+mi, +di);
+    return;
+  }
+  if (e.target.id === 'done') {
+    const k = `${mi}.${di}`;
+    log.done[k] ? delete log.done[k] : (log.done[k] = true);
+    save(); renderDay(+mi, +di);
+  }
+  if (e.target.id === 'export') {
+    const file = new File([JSON.stringify(log)], `cycle-log-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  }
+});
+
+app.addEventListener('change', async e => {
+  if (e.target.id === 'start' && e.target.value) { localStorage.setItem('start', e.target.value); return renderHome(); }
+  if (e.target.id !== 'import' || !e.target.files[0]) return;
+  try {
+    const data = JSON.parse(await e.target.files[0].text());
+    if (typeof data.sets !== 'object' || typeof data.done !== 'object') throw new Error();
+    log = data; save(); renderHome();
+  } catch { alert('Це не файл копії.'); }
+});
+
+document.getElementById('back').onclick = () => { location.hash = ''; };
+addEventListener('hashchange', route);
+route();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
