@@ -65,15 +65,13 @@
   }
   input::placeholder { color: #5d6672; }
   input:focus { outline: 2px solid var(--accent); border-color: transparent; }
-  .dots td { padding: 0 4px 10px; }
-  .dotrow { display: flex; flex-wrap: wrap; gap: 8px; }
-  .dot {
-    width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 14px; color: var(--muted);
-    background: transparent; border: 2px solid var(--line);
+  .cnt {
+    width: 52px; height: 40px; padding: 0; border-radius: 8px; font-size: 14px; color: var(--muted);
+    background: var(--bg); -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation;
   }
-  .dot.on { background: var(--done); border-color: var(--done); color: #06281a; font-weight: 700; }
+  .cnt.some { color: var(--text); border-color: var(--accent); }
+  .full .cnt { background: rgba(62, 207, 142, .16); border-color: rgba(62, 207, 142, .55); color: var(--done); font-weight: 600; }
   .prog { float: right; font-size: 14px; font-weight: 600; color: var(--muted); }
-  .ex.complete { border-color: var(--done); }
   .ex.complete .prog { color: var(--done); }
   .row-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
   .small { font-size: 13px; padding: 6px 10px; }
@@ -190,15 +188,15 @@ function renderDay(mi, di) {
         <h3>${esc(ex.name)} <span class="prog" id="prog-${ei}"></span></h3>
         <div class="chips"><span>${esc(ex.grp)}</span><span>${esc(ex.load)}</span>${pmOf(ex) ? `<span>ПМ ${nf(pmOf(ex))}</span>` : ''}${ex.m === 2 ? '<span>×2 гантелі</span>' : ''}</div>
         ${ex.note ? `<div class="note">${esc(ex.note)}</div>` : ''}
-        <table><thead><tr><th>План</th><th>Вага</th><th>Пов</th><th>Підх</th></tr></thead><tbody>
+        <table><thead><tr><th>План</th><th>Вага</th><th>Пов</th><th>Підх</th><th>Зроб.</th></tr></thead><tbody>
         ${Array.from({ length: n }, (_, si) => {
           const p = ex.sets[si], a = logged[si] || {};
           const field = (f, mode) => `<input inputmode="${mode}" data-k="${mi}.${di}.${ei}.${si}.${f}"
             value="${a[f] ?? ''}" placeholder="${p ? nf(f === 'w' ? planW(ex, p) : p[f], 2) : ''}"
             aria-label="${{ w: 'Вага', r: 'Повтори', s: 'Підходи' }[f]}, підхід ${si + 1}">`;
-          return `<tr><td class="plan">${p ? `${nf(planW(ex, p), 2)}×${p.r}×${p.s}${p.p ? ` · ${pct(p.p)}` : ''}` : 'додатковий'}</td>
-            <td>${field('w', 'decimal')}</td><td>${field('r', 'numeric')}</td><td>${field('s', 'numeric')}</td></tr>
-            <tr class="dots"><td colspan="4" id="dots-${ei}-${si}">${dotsHtml(mi, di, ei, si)}</td></tr>`;
+          return `<tr id="row-${ei}-${si}"><td class="plan">${p ? `${nf(planW(ex, p), 2)}×${p.r}×${p.s}${p.p ? ` · ${pct(p.p)}` : ''}` : 'додатковий'}</td>
+            <td>${field('w', 'decimal')}</td><td>${field('r', 'numeric')}</td><td>${field('s', 'numeric')}</td>
+            <td><button class="cnt" data-cnt="${ei}.${si}" aria-label="Зроблено підходів"></button></td></tr>`;
         }).join('')}
         </tbody></table>
         <div class="row-actions"><span class="exsum" id="sum-${ei}"></span>
@@ -206,15 +204,27 @@ function renderDay(mi, di) {
       </article>`;
     }).join('')}
     <button class="done-btn${done ? ' on' : ''}" id="done">${done ? '✓ Тренування виконано' : 'Позначити виконаним'}</button>`;
-  day.ex.forEach((_, ei) => updateExSum(mi, di, ei));
+  day.ex.forEach((ex, ei) => {
+    const n = Math.max(ex.sets.length, (log.sets[`${mi}.${di}.${ei}`] || []).length);
+    for (let si = 0; si < n; si++) updateRow(mi, di, ei, si);
+    updateExSum(mi, di, ei);
+  });
 }
 
-// Done sets: one tappable circle per set; tapping circle N marks N sets done, tapping the last done one undoes it.
+// Done sets per plan row: tap the counter to add one, hold it to take one back.
 const doneCount = (mi, di, ei, si) => log.sets[`${mi}.${di}.${ei}`]?.[si]?.d || 0;
-function dotsHtml(mi, di, ei, si) {
+function setDone(mi, di, ei, si, d) {
+  const sets = log.sets[`${mi}.${di}.${ei}`] ||= [];
+  sets[si] = { ...sets[si], d };
+  save();
+}
+function updateRow(mi, di, ei, si) {
   const total = actualSets(mi, di, ei)[si].s || 1, done = Math.min(doneCount(mi, di, ei, si), total);
-  return `<div class="dotrow">${Array.from({ length: total }, (_, i) => `<button class="dot${i < done ? ' on' : ''}" data-dot="${mi}.${di}.${ei}.${si}.${i + 1}"
-    aria-pressed="${i < done}" aria-label="Підхід ${i + 1} з ${total}">${i + 1}</button>`).join('')}</div>`;
+  const row = document.getElementById(`row-${ei}-${si}`), btn = row.querySelector('.cnt');
+  row.classList.toggle('full', done === total);
+  btn.classList.toggle('some', done > 0 && done < total);
+  btn.textContent = done === total ? `✓ ${total}` : `${done}/${total}`;
+  btn.setAttribute('aria-label', `Зроблено ${done} з ${total} підходів`);
 }
 
 function updateExSum(mi, di, ei) {
@@ -244,7 +254,7 @@ app.addEventListener('input', e => {
   sets[si] = { ...sets[si], [f]: parse(e.target.value) };
   if (sets[si][f] == null) delete sets[si][f];
   save();
-  if (f === 's') document.getElementById(`dots-${ei}-${si}`).innerHTML = dotsHtml(+mi, +di, +ei, +si);
+  if (f === 's') updateRow(+mi, +di, +ei, +si);
   updateExSum(+mi, +di, +ei);
   document.getElementById('daystats').innerHTML = statsBar(dayStats(+mi, +di), true);
 });
@@ -253,14 +263,12 @@ app.addEventListener('click', e => {
   const go = e.target.closest('[data-go]')?.dataset.go;
   if (go) { location.hash = `#/${go.replace('.', '/')}`; return; }
   const [, mi, di] = location.hash.match(/^#\/(\d+)\/(\d+)$/) || [];
-  const dot = e.target.closest('[data-dot]')?.dataset.dot;
-  if (dot) {
-    const [, , ei, si, n] = dot.split('.').map(Number);
-    const sets = log.sets[`${mi}.${di}.${ei}`] ||= [];
-    sets[si] = { ...sets[si], d: doneCount(mi, di, ei, si) === n ? n - 1 : n };
-    save();
-    document.getElementById(`dots-${ei}-${si}`).innerHTML = dotsHtml(+mi, +di, ei, si);
-    updateExSum(+mi, +di, ei);
+  const cnt = e.target.closest('[data-cnt]')?.dataset.cnt;
+  if (cnt) {
+    if (heldCnt) { heldCnt = false; return; } // the hold already took one back
+    const [ei, si] = cnt.split('.').map(Number);
+    const total = actualSets(+mi, +di, ei)[si].s || 1, done = doneCount(+mi, +di, ei, si);
+    if (done < total) { setDone(+mi, +di, ei, si, done + 1); updateRow(+mi, +di, ei, si); updateExSum(+mi, +di, ei); }
     return;
   }
   const add = e.target.closest('[data-add]')?.dataset.add;
@@ -283,6 +291,22 @@ app.addEventListener('click', e => {
     a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   }
 });
+
+// Hold a counter for half a second to take one done set back.
+let holdTimer, heldCnt = false;
+app.addEventListener('pointerdown', e => {
+  const cnt = e.target.closest('[data-cnt]')?.dataset.cnt;
+  if (!cnt) return;
+  heldCnt = false;
+  holdTimer = setTimeout(() => {
+    const [, mi, di] = location.hash.match(/^#\/(\d+)\/(\d+)$/).map(Number);
+    const [ei, si] = cnt.split('.').map(Number), done = doneCount(mi, di, ei, si);
+    if (done > 0) { setDone(mi, di, ei, si, done - 1); updateRow(mi, di, ei, si); updateExSum(mi, di, ei); navigator.vibrate?.(20); }
+    heldCnt = true;
+  }, 500);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => app.addEventListener(t, () => clearTimeout(holdTimer)));
+app.addEventListener('contextmenu', e => { if (e.target.closest('[data-cnt]')) e.preventDefault(); });
 
 app.addEventListener('change', async e => {
   if (e.target.form?.id === 'settings') {
